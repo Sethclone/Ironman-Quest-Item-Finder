@@ -114,6 +114,7 @@ public class ItemDataTest
 		assertTrue(plan.targets.stream().anyMatch(t -> t.getAction().equals("Make Cup at Wheel (bring 1 x Clay)")));
 		assertTrue(plan.targets.stream().anyMatch(t -> t.getAction().equals("Buy 1 x Cup at Potter")));
 		assertTrue(plan.notes.contains("Combine materials to make Ring"));
+		assertEquals(Collections.singleton(3), plan.combine); // clay gets highlighted
 		assertFalse(plan.targets.stream().anyMatch(t -> t.getAction().contains("Jeweller")));
 
 		// Level 1 Crafting and combat 3: no Cup recipe, no Troll.
@@ -133,6 +134,26 @@ public class ItemDataTest
 		assertFalse(plan.targets.stream().anyMatch(t -> t.getAction().startsWith("Make Cup")));
 		assertTrue(plan.targets.stream().anyMatch(t -> t.getAction().equals("Buy 1 x Cup at Potter")));
 		assertTrue(plan.notes.contains("No known source for Horn"));
+	}
+
+	@Test
+	public void wilderness()
+	{
+		assertTrue(ItemData.inWilderness(new WorldPoint(3075, 3748, 0)));
+		assertTrue(ItemData.inWilderness(new WorldPoint(3040, 10300, 0))); // wilderness dungeon
+		assertFalse(ItemData.inWilderness(new WorldPoint(3130, 3630, 0))); // Ferox Enclave
+		assertFalse(ItemData.inWilderness(new WorldPoint(3093, 3493, 0))); // Edgeville
+
+		// Everything off limits: the spawn-only Key gets a Wilderness note instead of "no known source".
+		ItemData.Plan plan = data.plan("Q", new HashMap<>(), new ItemData.Account()
+		{
+			public boolean allowed(WorldPoint p)
+			{
+				return false;
+			}
+		}, true, true, 128);
+		assertTrue(plan.targets.isEmpty());
+		assertTrue(plan.notes.contains("Only in the Wilderness: Key"));
 	}
 
 	@Test

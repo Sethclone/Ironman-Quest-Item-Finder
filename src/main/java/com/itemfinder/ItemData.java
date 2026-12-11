@@ -2,11 +2,13 @@ package com.itemfinder;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Value;
 import net.runelite.api.coords.WorldPoint;
@@ -150,6 +152,36 @@ final class ItemData
 		{
 			return 126;
 		}
+
+		/** Whether a stop may be routed to (false for the Wilderness when the player avoids it). */
+		default boolean allowed(WorldPoint p)
+		{
+			return true;
+		}
+	}
+
+	/** Shortest Path's Wilderness bounds (its WildernessChecker), as x, y, width, height. */
+	private static final int[][] WILDERNESS = {{2944, 3525, 448, 448}, {2944, 9918, 518, 458}};
+	/** Ferox Enclave and the strip south of the ditch: inside those bounds but safe. */
+	private static final int[][] NOT_WILDERNESS = {{3123, 3622, 2, 10}, {3125, 3617, 16, 23}, {3138, 3636, 18, 10},
+		{3141, 3625, 14, 11}, {3141, 3619, 7, 6}, {3158, 10022, 18, 23}, {2997, 3525, 34, 9}, {3005, 3534, 21, 10},
+		{3000, 3534, 5, 5}, {3031, 3525, 2, 2}};
+
+	static boolean inWilderness(WorldPoint p)
+	{
+		return in(p, WILDERNESS) && !in(p, NOT_WILDERNESS);
+	}
+
+	private static boolean in(WorldPoint p, int[][] areas)
+	{
+		for (int[] a : areas)
+		{
+			if (p.getX() >= a[0] && p.getX() < a[0] + a[2] && p.getY() >= a[1] && p.getY() < a[1] + a[3])
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** A place to go, what to do there, and the items (id to quantity) to bring: Shortest Path detours via a bank for them. */
@@ -168,6 +200,7 @@ final class ItemData
 		int have;
 		int qty;
 		boolean duringQuest;
+		List<Integer> ids;
 	}
 
 	static final class Plan
@@ -176,6 +209,22 @@ final class ItemData
 		final List<Target> targets = new ArrayList<>();
 		/** Missing items with no place to route to: combine in inventory, bring coins, unknown source. */
 		final List<String> notes = new ArrayList<>();
+		/** Owned materials of the "Combine materials" notes, to highlight in the inventory. */
+		final Set<Integer> combine = new HashSet<>();
+		/** Stops left out because the account may not go there (the Wilderness). */
+		int skipped;
+
+		void add(Account account, Target t)
+		{
+			if (account.allowed(t.getPoint()))
+			{
+				targets.add(t);
+			}
+			else
+			{
+				skipped++;
+			}
+		}
 	}
 
 	Plan plan(String task, Map<Integer, Integer> have, Account account, boolean includeDuringQuest, boolean allowDrops, int dropOneIn)
@@ -189,7 +238,7 @@ final class ItemData
 				continue; // only for diary tasks already done
 			}
 			int owned = count(r, have);
-			plan.lines.add(new Line(r.name, owned, r.qty, r.duringQuest));
+			plan.lines.add(new Line(r.name, owned, r.qty, r.duringQuest, r.ids));
 			if (owned < r.qty && (includeDuringQuest || !r.duringQuest))
 			{
 				addTargets(r, r.qty - owned, have, account, 0, plan, allowDrops, dropOneIn);
@@ -200,7 +249,12 @@ final class ItemData
 
 	static int count(Req r, Map<Integer, Integer> have)
 	{
-		return new LinkedHashSet<>(r.ids).stream().mapToInt(id -> have.getOrDefault(id, 0)).sum();
+		return count(r.ids, have);
+	}
+
+	static int count(List<Integer> ids, Map<Integer, Integer> have)
+	{
+		return new LinkedHashSet<>(ids).stream().mapToInt(id -> have.getOrDefault(id, 0)).sum();
 	}
 
 	/**
@@ -219,12 +273,13 @@ final class ItemData
 		List<Sources> srcs = r.ids.stream().map(id -> sources.get(String.valueOf(id)))
 			.filter(Objects::nonNull).collect(Collectors.toList());
 		int before = plan.targets.size();
+		int skippedBefore = plan.skipped;
 
 		for (Sources s : srcs)
 		{
 			for (int[] p : list(s.spawns))
 			{
-				plan.targets.add(new Target(point(p), "Pick up " + r.name, Collections.emptyMap()));
+				plan.add(account, new Target(point(p), "Pick up " + r.name, Collections.emptyMap()));
 			}
 			for (Shop shop : list(s.shops))
 			{
@@ -234,7 +289,7 @@ final class ItemData
 				}
 				for (int[] p : list(shop.points))
 				{
-					plan.targets.add(new Target(point(p), "Buy " + need + " x " + r.name + " at " + shop.name,
+					plan.add(account, new Target(point(p), "Buy " + need + " x " + r.name + " at " + shop.name,
 						Collections.singletonMap(ItemID.COINS, (int) Math.min(Integer.MAX_VALUE, (long) shop.price * need))));
 				}
 			}
@@ -253,6 +308,7 @@ final class ItemData
 			{
 				plan.targets.subList(before, plan.targets.size()).clear(); // can be made right now: no trip
 				plan.notes.add("Combine materials to make " + r.name);
+				rec.materials.forEach(m -> m.ids.stream().filter(i -> have.getOrDefault(i, 0) > 0).forEach(plan.combine::add));
 				return;
 			}
 			Plan into = new Plan();
@@ -268,7 +324,7 @@ final class ItemData
 				String materials = rec.materials.stream().map(m -> m.qty * batches + " x " + m.name).collect(Collectors.joining(", "));
 				for (int[] p : list(rec.facilityPoints))
 				{
-					into.targets.add(new Target(point(p), "Make " + r.name + " at " + rec.facility + " (bring " + materials + ")", bring));
+					into.add(account, new Target(point(p), "Make " + r.name + " at " + rec.facility + " (bring " + materials + ")", bring));
 				}
 			}
 			for (Req m : missing)
@@ -304,14 +360,14 @@ final class ItemData
 						+ (d.rate < 1 ? " (1/" + Math.round(1 / d.rate) + ")" : "");
 					for (int[] p : list(d.points))
 					{
-						plan.targets.add(new Target(point(p), action, Collections.emptyMap()));
+						plan.add(account, new Target(point(p), action, Collections.emptyMap()));
 					}
 				}
 			}
 		}
 		if (plan.targets.size() == before)
 		{
-			plan.notes.add("No known source for " + r.name);
+			plan.notes.add((plan.skipped > skippedBefore ? "Only in the Wilderness: " : "No known source for ") + r.name);
 		}
 	}
 

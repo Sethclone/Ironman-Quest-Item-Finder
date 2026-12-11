@@ -37,6 +37,22 @@ FACILITY_FALLBACK = {
     'anvil': [[3188, 3426, 0], [2950, 3451, 0]],
     'range': [[3211, 3215, 0], [3273, 3180, 0]],
     'cooking range': [[3211, 3215, 0], [3273, 3180, 0]],
+    'tannery': [[3274, 3192, 0]],  # Ellis, Al Kharid
+    'sbott': [[3490, 3503, 0]],  # Canifis tanner
+}
+# Wiki quest pages whose title isn't RuneLite's Quest name (lower-case wiki title -> Quest constant).
+QUEST_ALIASES = {
+    "recipe for disaster/full guide": 'RECIPE_FOR_DISASTER',
+    "recipe for disaster/another cook's quest": 'RECIPE_FOR_DISASTER__ANOTHER_COOKS_QUEST',
+    "recipe for disaster/freeing the mountain dwarf": 'RECIPE_FOR_DISASTER__MOUNTAIN_DWARF',
+    "recipe for disaster/freeing the goblin generals": 'RECIPE_FOR_DISASTER__WARTFACE__BENTNOZE',
+    "recipe for disaster/freeing pirate pete": 'RECIPE_FOR_DISASTER__PIRATE_PETE',
+    "recipe for disaster/freeing the lumbridge guide": 'RECIPE_FOR_DISASTER__LUMBRIDGE_GUIDE',
+    "recipe for disaster/freeing evil dave": 'RECIPE_FOR_DISASTER__EVIL_DAVE',
+    "recipe for disaster/freeing skrach uglogwee": 'RECIPE_FOR_DISASTER__SKRACH_UGLOGWEE',
+    "recipe for disaster/freeing sir amik varze": 'RECIPE_FOR_DISASTER__SIR_AMIK_VARZE',
+    "recipe for disaster/freeing king awowogei": 'RECIPE_FOR_DISASTER__KING_AWOWOGEI',
+    "recipe for disaster/defeating the culinaromancer": 'RECIPE_FOR_DISASTER__CULINAROMANCER',
 }
 FUZZY_RATES = {'common': 1 / 8, 'uncommon': 1 / 32, 'rare': 1 / 128, 'very rare': 1 / 512}
 
@@ -183,7 +199,10 @@ def parse_items(text, ids_by_key, unresolved):
                     names.append(target.split('#')[0].strip())
                 elif not target.startswith(('File:', 'Category:')):
                     unresolved.add(target)
-            if not ids:
+            # "[[Talisman]] or [[Runecraft cape]]": an alternative we can't count, so don't demand the others.
+            uncountable = any(LINK.search(alt) and not any(ids_by_key.get(key(t)) for t in LINK.findall(alt))
+                              for alt in re.split(r'\bor\b', seg))
+            if not ids or uncountable:
                 continue
             m = re.match(r'\s*([\d,]+)\s*x?\s', seg)
             qty = int(m[1].replace(',', '')) if m else 1
@@ -204,9 +223,12 @@ def int_constants(src):
 
 
 def quest_constants():
-    """RuneLite Quest enum: lower-case display name -> constant name."""
-    return {name.lower(): const for const, name in
-            re.findall(r'^\t(\w+)\(\d+, "([^"]+)"\)', runelite_source('Quest.java'), re.M)}
+    """RuneLite Quest enum: lower-case display name (also with " (miniquest)") -> constant name."""
+    consts = {}
+    for const, name in re.findall(r'^\t(\w+)\(\d+, "([^"]+)"\)', runelite_source('Quest.java'), re.M):
+        consts[name.lower()] = const
+        consts[name.lower() + ' (miniquest)'] = const
+    return dict(consts, **QUEST_ALIASES)
 
 
 def balanced(src, start):
@@ -356,7 +378,7 @@ def quest_helper_diaries(item_consts, varbit_consts, varp_consts):
         if reqs:
             diaries[title] = {'type': 'diary', 'items': list(reqs.values()), 'skills': skills,
                               'combat': int(combat[1]) if combat else 0,
-                              'quests': [dict(t) for t in {tuple(q.items()) for q in quests}],
+                              'quests': [dict(t) for t in sorted({tuple(q.items()) for q in quests})],
                               'varbit': vb if vb is not None else -1, 'varbitValue': int(value)}
     return diaries
 
@@ -595,6 +617,9 @@ def self_check():
     tasks = data['tasks']
     cook = tasks["Cook's Assistant"]
     assert cook['type'] == 'quest' and cook['quest'] == 'COOKS_ASSISTANT', cook
+    assert tasks['Recipe for Disaster/Freeing Evil Dave']['quest'] == 'RECIPE_FOR_DISASTER__EVIL_DAVE'
+    print('quests with no RuneLite Quest (never shown as completed):',
+          sorted(n for n, t in tasks.items() if t['type'] == 'quest' and not t.get('quest')))
     assert {'egg', 'bucket of milk', 'pot of flour'} <= {r['name'].lower() for r in cook['items']}, cook
     for r in cook['items']:
         assert any(str(i) in data['sources'] for i in r['ids']), r

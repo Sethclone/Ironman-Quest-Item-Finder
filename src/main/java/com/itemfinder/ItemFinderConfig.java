@@ -30,10 +30,22 @@ public interface ItemFinderConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "useHouse",
+		name = "Use house teleports",
+		description = "Remember the jewellery box, fairy ring, spirit tree, obelisk and mounted items in your house each time you"
+			+ " visit it, and let Shortest Path use them. Portal nexus portals still come from Shortest Path's own settings",
+		position = 2
+	)
+	default boolean useHouse()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "includeDuringQuest",
 		name = "Route quest-obtainable items",
 		description = "Also gather items the wiki says can be obtained during the quest",
-		position = 2
+		position = 3
 	)
 	default boolean includeDuringQuest()
 	{
@@ -44,7 +56,7 @@ public interface ItemFinderConfig extends Config
 		keyName = "allowDrops",
 		name = "Use monster drops",
 		description = "Route to monsters when an item has no spawn, shop or recipe",
-		position = 3
+		position = 4
 	)
 	default boolean allowDrops()
 	{
@@ -73,12 +85,23 @@ public interface ItemFinderConfig extends Config
 		return TeleportItems.INVENTORY_AND_BANK;
 	}
 
+	@ConfigItem(
+		keyName = "avoidWilderness",
+		name = "Avoid the Wilderness",
+		description = "Never route to spawns, shops, monsters or workstations in the Wilderness",
+		position = 6
+	)
+	default boolean avoidWilderness()
+	{
+		return true;
+	}
+
 	@Range(min = 1, max = 100000)
 	@ConfigItem(
 		keyName = "dropOneIn",
 		name = "Rarest drop (1 in N)",
 		description = "Ignore monster drops rarer than 1 in N",
-		position = 4
+		position = 5
 	)
 	default int dropOneIn()
 	{

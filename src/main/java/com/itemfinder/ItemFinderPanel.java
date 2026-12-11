@@ -72,6 +72,9 @@ class ItemFinderPanel extends PluginPanel
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
 		search.setIcon(IconTextField.Icon.SEARCH);
+		search.setBackground(ColorScheme.DARKER_GRAY_COLOR); // without it the box is the panel's colour: invisible
+		search.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
+		search.setToolTipText("Search diaries and quests");
 		search.setPreferredSize(new Dimension(PANEL_WIDTH - 16, 30));
 		search.getDocument().addDocumentListener(new DocumentListener()
 		{
@@ -169,7 +172,7 @@ class ItemFinderPanel extends PluginPanel
 	}
 
 	/** Call on the Swing thread. */
-	void show(ItemData.Plan plan, boolean active, String status)
+	void show(ItemData.Plan plan, boolean active, String status, Map<String, Map<Integer, Integer>> where)
 	{
 		toggle.setText(active ? "Stop route" : "Start route");
 		next.setText(status == null ? "" : "<html>" + escape(status) + "</html>");
@@ -181,6 +184,11 @@ class ItemFinderPanel extends PluginPanel
 				+ " " + Math.min(l.getHave(), l.getQty()) + "/" + l.getQty()
 				+ (l.isDuringQuest() && !done ? " <i>(during quest)</i>" : "") + "</html>");
 			row.setForeground(done ? ColorScheme.PROGRESS_COMPLETE_COLOR : ColorScheme.PROGRESS_ERROR_COLOR);
+			String from = where.entrySet().stream()
+				.filter(e -> ItemData.count(l.getIds(), e.getValue()) > 0)
+				.map(e -> e.getKey() + ": " + ItemData.count(l.getIds(), e.getValue()))
+				.collect(Collectors.joining(", "));
+			row.setToolTipText(from.isEmpty() ? "None owned" : from);
 			rows.add(row);
 		}
 		for (String note : plan.notes)

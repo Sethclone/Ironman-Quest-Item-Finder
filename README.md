@@ -24,6 +24,8 @@ get each missing item.
   to its missing materials first, then to the furnace, range or other workstation. Recipes you
   don't have the level for are skipped, and so are shops you haven't unlocked with a quest. A
   recipe that needs no workstation and whose materials you own is shown as a note: no trip needed.
+- **Avoid the Wilderness** (on by default) leaves out every stop in the Wilderness; an item found only
+  there is listed as "Only in the Wilderness".
 - Monster drops are used only when there is nothing else. Drops rarer than the configured *1 in N*
   and monsters with a higher combat level than yours are skipped. Drops can be turned off.
 - Item Finder asks Shortest Path which of all candidate spots is cheapest to reach, including
@@ -32,6 +34,18 @@ get each missing item.
 - Shop stops ask Shortest Path to bring the coins, and workstation stops to bring the materials, so
   it adds a bank stop when they're in your bank. Shortest Path only knows your bank after you open
   it once per session; the panel reminds you.
+- At the stop, a hint arrow points at the monster or NPC named in the step (else at the tile), and a
+  marker shows the stop on the world map. Another plugin's hint arrow, such as Quest Helper's, is left
+  alone.
+- Materials to combine in your inventory, and materials to bring to a workstation, are outlined in
+  your inventory.
+- **House teleports:** each time you enter your house, Item Finder notes its jewellery box tier, fairy
+  ring, spirit tree, obelisk and mounted items, and lets Shortest Path use them while routing. Portal
+  nexus portals still come from Shortest Path's own POH settings. Visiting someone else's house
+  overwrites this until you go home again.
+- Hover an item row to see where its count comes from (inventory, bank, ...). Bank, looting bag and
+  seed vault counts only update while Item Finder is running, so the panel asks you to open your bank
+  when a count relies on an older bank snapshot.
 - Items the wiki marks as "can be obtained during the quest" are listed but not routed, unless you
   turn on **Route quest-obtainable items**.
 
@@ -93,3 +107,7 @@ account, see https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts.
 - The order is greedy (nearest spot next), not an optimal tour. A recipe is judged by its first stop
   only, so a nearby material can win over a shop that is a little farther away.
 - Your spool, POH storage, tool leprechaun, STASH units and group storage aren't counted.
+- The Reimagined World Map plugin only shows stops where nothing has to be brought: it doesn't read
+  Shortest Path targets that carry bank requirements (shops, workstations).
+- Some workstations (altars, the Ectofuntus, sawmills, ...) have no location in the data, so recipes
+  needing them are skipped. Add spots to `FACILITY_FALLBACK` in the build script.

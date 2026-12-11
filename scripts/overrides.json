@@ -1,0 +1,8 @@
+{
+  "shops": {
+    "Aubury's Rune Shop.": []
+  },
+  "skipShops": [
+    "~ Uglug's stuffsies ~"
+  ]
+}

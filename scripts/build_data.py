@@ -27,6 +27,7 @@ UA = 'runelite-item-finder-databuild/0.1'
 PAGE = 5000
 MAX_POINTS = 20      # locations per source; SP picks the cheapest of them
 MAX_DROPS = 5        # best-rate monsters kept per item
+LOW_COMBAT = 100     # ...plus the best-rate monsters up to this level
 QUEST_HELPER_REPO = 'https://github.com/Zoinkwiz/quest-helper.git'
 RUNELITE_API = 'https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/'
 RECIPE_DEPTH = 3
@@ -646,7 +647,10 @@ def main():
             if applies(name) and any(key(d['npc']) in preferred for d in ds):
                 ds = [dict(d, tip=tip) for d in ds if key(d['npc']) in preferred]
                 rdt = None
-        ds = sorted((d for d in ds if d['npc'] != RDT_FARM), key=lambda d: -d['rate'])[:MAX_DROPS]
+        ds = sorted((d for d in ds if d['npc'] != RDT_FARM), key=lambda d: -d['rate'])
+        # Best rates overall, plus the best a low-level account can kill (Chaos druids, not God Wars bosses).
+        low = [d for d in ds if 0 < d['combat'] <= LOW_COMBAT][:MAX_DROPS]
+        ds = ds[:MAX_DROPS] + [d for d in low if d not in ds[:MAX_DROPS]]
         if rdt and monster_points.get(key(RDT_FARM)):
             ds.append({'npc': RDT_FARM, 'rate': round(rdt, 6), 'points': monster_points[key(RDT_FARM)][:MAX_POINTS],
                        'combat': monster_level.get(key(RDT_FARM), 0), 'tip': 'wear a ring of wealth'})
@@ -680,6 +684,8 @@ def self_check():
     oak_logs = data['sources']['1521']['recipes']  # chopped with any axe, never "made" with a tinderbox
     assert oak_logs[0]['verb'] == 'Chop' and oak_logs[0]['facilityPoints'] and len(oak_logs[0]['materials'][0]['ids']) > 5, oak_logs
     assert not any(m['name'] == 'Tinderbox' for r in oak_logs for m in r['materials']), oak_logs
+    ranarr = data['sources']['207']['drops']  # grimy ranarr: bosses have better rates, druids must stay
+    assert any(d['npc'] == 'Chaos druid' for d in ranarr), ranarr
     print('quests with no RuneLite Quest (never shown as completed):',
           sorted(n for n, t in tasks.items() if t['type'] == 'quest' and not t.get('quest')))
     assert {'egg', 'bucket of milk', 'pot of flour'} <= {r['name'].lower() for r in cook['items']}, cook

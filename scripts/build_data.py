@@ -585,8 +585,8 @@ def main():
     for row in bucket_in('dropsline', ['page_name', 'drop_json'], 'item_name', pages):
         d = json.loads(row.get('drop_json') or '{}')
         if row['page_name'] == RDT_FARM and d.get('Alt Rarity'):
-            # A rare drop table item: per-kill rate ('#Full') with a ring of wealth ('Alt Rarity').
-            if d.get('Dropped from', '').endswith('#Full') and drop_rate(d['Alt Rarity']):
+            # A rare drop table item: Goraks' rate ('#Gems'; '#Full' is a far rarer table) with a ring of wealth ('Alt Rarity').
+            if d.get('Dropped from', '').endswith('#Gems') and drop_rate(d['Alt Rarity']):
                 farm[key(d.get('Dropped item', ''))] = drop_rate(d['Alt Rarity'])
             continue
         rate = drop_rate(d.get('Rarity'))
@@ -676,7 +676,8 @@ def self_check():
     assert cook['type'] == 'quest' and cook['quest'] == 'COOKS_ASSISTANT', cook
     assert tasks['Recipe for Disaster/Freeing Evil Dave']['quest'] == 'RECIPE_FOR_DISASTER__EVIL_DAVE'
     shield = data['sources'][str(2366)]  # Shield left half: rare drop table, farmed at Goraks
-    assert any(d['npc'] == RDT_FARM and d.get('tip') for d in shield.get('drops') or []), shield.get('drops')
+    assert any(d['npc'] == RDT_FARM and d.get('tip') and 1 / 250 < d['rate'] < 1 / 240
+               for d in shield.get('drops') or []), shield.get('drops')  # 1/243.75 with a ring of wealth
     air = data['sources'][str(1438)]  # Air talisman: the Abyss, not wizards
     assert {d['npc'] for d in air['drops']} <= {'Abyssal leech', 'Abyssal guardian', 'Abyssal walker'}, air['drops']
     oak = data['sources'][str(8778)]  # Oak plank: the sawmill, not impling drops

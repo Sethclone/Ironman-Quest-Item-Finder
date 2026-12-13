@@ -24,10 +24,14 @@ get each missing item.
   to its missing materials first, then to the furnace, range or other workstation. Recipes you
   don't have the level for are skipped, and so are shops you haven't unlocked with a quest. A
   recipe that needs no workstation and whose materials you own is shown as a note: no trip needed.
+- Logs, ores and some fish are gathered: you're sent to a tree or rock (after an axe or pickaxe if
+  you have none), so oak planks come from an oak tree and the sawmill, not from implings.
 - **Avoid the Wilderness** (on by default) leaves out every stop in the Wilderness; an item found only
   there is listed as "Only in the Wilderness".
 - Monster drops are used only when there is nothing else. Drops rarer than the configured *1 in N*
   and monsters with a higher combat level than yours are skipped. Drops can be turned off.
+  Two farms are always offered whatever the rate: rare drop table items (key halves, shield left
+  half) from Goraks with a ring of wealth, and talismans from the creatures in the Abyss.
 - Item Finder asks Shortest Path which of all candidate spots is cheapest to reach, including
   teleports, then draws the path to that one spot. When the item lands in your inventory, it picks
   the next one.
@@ -109,5 +113,7 @@ account, see https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts.
 - Your spool, POH storage, tool leprechaun, STASH units and group storage aren't counted.
 - The Reimagined World Map plugin only shows stops where nothing has to be brought: it doesn't read
   Shortest Path targets that carry bank requirements (shops, workstations).
-- Some workstations (altars, the Ectofuntus, sawmills, ...) have no location in the data, so recipes
+- Herbs and seeds are only routed to monster drops: farming isn't planned, so Toadflax and most
+  tree seeds show "No known source".
+- Some workstations (altars, ...) have no location in the data, so recipes
   needing them are skipped. Add spots to `FACILITY_FALLBACK` in the build script.

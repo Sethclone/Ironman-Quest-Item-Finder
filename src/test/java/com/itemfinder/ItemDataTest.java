@@ -187,6 +187,15 @@ public class ItemDataTest
 		plan = real.plan("Ardougne Medium Diary", new HashMap<>(), ALL, false, true, 128);
 		assertTrue(plan.targets.stream().anyMatch(t -> t.getAction().contains("Law rune")));
 
+		// Oak planks: chop oak logs with the axe you own (one axe, not one per log), never chase implings.
+		Map<Integer, Integer> logsAndAxe = new HashMap<>();
+		logsAndAxe.put(ItemID.BRONZE_AXE, 1);
+		logsAndAxe.put(ItemID.COINS, 10000);
+		plan = real.plan("Cold War", logsAndAxe, ALL, false, true, 128);
+		assertTrue(plan.targets.stream().anyMatch(t -> t.getAction().equals("Chop 10 x Oak logs at Oak tree (bring Axe)")
+			&& t.getBring().equals(Collections.singletonMap(ItemID.BRONZE_AXE, 1))));
+		assertTrue(plan.targets.stream().noneMatch(t -> t.getAction().contains("impling")));
+
 		// Bow string: Uglug's shop is skipped (unlocked by a balm sale we can't see), so spin flax.
 		plan = real.plan("Western Provinces Easy Diary", new HashMap<>(), ALL, false, true, 128);
 		assertTrue(plan.targets.stream().anyMatch(t -> t.getAction().equals("Pick up Flax")));

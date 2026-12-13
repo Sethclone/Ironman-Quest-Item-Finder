@@ -69,6 +69,8 @@ final class ItemData
 		String name;
 		List<Integer> ids;
 		int qty;
+		/** A recipe's tool (knife, axe): needed once, not per batch. */
+		boolean tool;
 		boolean duringQuest;
 		/** Diary tasks this item is for; needed while any is not done. Null: needed until the whole tier is done. */
 		List<TaskFlag> tasks;
@@ -110,6 +112,13 @@ final class ItemData
 		List<SkillReq> skills;
 		/** Items made per batch of materials (Spin Flax makes 5 bow strings); 0 means 1. */
 		int makes;
+		/** Set for gathering ("Chop", "Mine"): the facility is a resource node and the materials are tools. */
+		String verb;
+
+		int total(Req m, int batches)
+		{
+			return m.tool ? m.qty : m.qty * batches;
+		}
 	}
 
 	static class SkillReq
@@ -126,6 +135,8 @@ final class ItemData
 		List<int[]> points;
 		/** Monster combat level; 0 for unknown or not a monster (rocks, plants). */
 		int combat;
+		/** Set for a recommended farm ("wear a ring of wealth", "in the Abyss"): offered whatever its rate or level. */
+		String tip;
 	}
 
 	/** What the plan needs to know about the player. The defaults (everything met) are for tests. */
@@ -303,7 +314,7 @@ final class ItemData
 		if (rec != null)
 		{
 			int batches = (need + Math.max(rec.makes, 1) - 1) / Math.max(rec.makes, 1);
-			List<Req> missing = rec.materials.stream().filter(m -> m.qty * batches > count(m, have)).collect(Collectors.toList());
+			List<Req> missing = rec.materials.stream().filter(m -> rec.total(m, batches) > count(m, have)).collect(Collectors.toList());
 			if (missing.isEmpty() && rec.facility == null)
 			{
 				plan.targets.subList(before, plan.targets.size()).clear(); // can be made right now: no trip
@@ -319,17 +330,20 @@ final class ItemData
 				for (Req m : rec.materials)
 				{
 					int id = m.ids.stream().filter(i -> have.getOrDefault(i, 0) > 0).findFirst().orElse(m.ids.get(0));
-					bring.merge(id, m.qty * batches, Integer::sum);
+					bring.merge(id, rec.total(m, batches), Integer::sum);
 				}
-				String materials = rec.materials.stream().map(m -> m.qty * batches + " x " + m.name).collect(Collectors.joining(", "));
+				String materials = rec.materials.stream().map(m -> rec.total(m, batches) + " x " + m.name).collect(Collectors.joining(", "));
+				String action = rec.verb == null ? "Make " + r.name + " at " + rec.facility + " (bring " + materials + ")"
+					: rec.verb + " " + need + " x " + r.name + " at " + rec.facility + " (bring "
+					+ rec.materials.stream().map(m -> m.name).collect(Collectors.joining(", ")) + ")";
 				for (int[] p : list(rec.facilityPoints))
 				{
-					into.add(account, new Target(point(p), "Make " + r.name + " at " + rec.facility + " (bring " + materials + ")", bring));
+					into.add(account, new Target(point(p), action, bring));
 				}
 			}
 			for (Req m : missing)
 			{
-				addTargets(m, m.qty * batches - count(m, have), have, account, depth + 1, into, allowDrops, dropOneIn);
+				addTargets(m, rec.total(m, batches) - count(m, have), have, account, depth + 1, into, allowDrops, dropOneIn);
 			}
 			if (!into.targets.isEmpty())
 			{
@@ -352,12 +366,12 @@ final class ItemData
 			{
 				for (Drop d : list(s.drops))
 				{
-					if (d.rate * dropOneIn < 1 || d.combat > account.combatLevel())
+					if (d.tip == null && (d.rate * dropOneIn < 1 || d.combat > account.combatLevel()))
 					{
 						continue; // too rare, or stronger than you
 					}
 					String action = (d.combat > 0 ? "Kill " + d.npc + " (level " + d.combat + ") for " + r.name : "Get " + r.name + " from " + d.npc)
-						+ (d.rate < 1 ? " (1/" + Math.round(1 / d.rate) + ")" : "");
+						+ (d.rate < 1 ? " (1/" + Math.round(1 / d.rate) + (d.tip == null ? "" : ", " + d.tip) + ")" : "");
 					for (int[] p : list(d.points))
 					{
 						plan.add(account, new Target(point(p), action, Collections.emptyMap()));

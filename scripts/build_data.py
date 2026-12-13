@@ -39,7 +39,31 @@ FACILITY_FALLBACK = {
     'cooking range': [[3211, 3215, 0], [3273, 3180, 0]],
     'tannery': [[3274, 3192, 0]],  # Ellis, Al Kharid
     'sbott': [[3490, 3503, 0]],  # Canifis tanner
+    'sawmill': [[3302, 3491, 0]],  # Varrock sawmill operator
+    'bone grinder': [[3658, 3524, 1]],  # Port Phasmatys, Ectofuntus top floor
+    'ectofuntus': [[3659, 3519, 0]],
+    # Too common for the wiki to list: a few spots by a bank.
+    'tree': [[3165, 3455, 0], [3087, 3234, 0], [2717, 3497, 0], [3190, 3245, 0]],
+    'oak tree': [[3164, 3420, 0], [3102, 3243, 0], [2722, 3483, 0], [1675, 3624, 0]],
+    'achey tree': [[2347, 3063, 0]],
 }
+# Gathering: the recipe bucket lists a resource node (Oak tree, Iron rocks) as the facility, with no output.
+GATHER_VERBS = {'Woodcutting': 'Chop', 'Mining': 'Mine', 'Fishing': 'Catch'}
+# A tool the wiki names generically: any of these will do.
+TOOL_GROUPS = {
+    'axe': ['Bronze axe', 'Iron axe', 'Steel axe', 'Black axe', 'Mithril axe', 'Adamant axe', 'Rune axe',
+            'Dragon axe', 'Crystal axe', 'Infernal axe', '3rd age axe'],
+    'pickaxe': ['Bronze pickaxe', 'Iron pickaxe', 'Steel pickaxe', 'Black pickaxe', 'Mithril pickaxe',
+                'Adamant pickaxe', 'Rune pickaxe', 'Dragon pickaxe', 'Crystal pickaxe', 'Infernal pickaxe',
+                '3rd age pickaxe'],
+}
+# Rare drop table items (key halves, shield left half, ...) are farmed here with a ring of wealth, whatever
+# the rate: always offered, past the rarity and combat filters.
+RDT_FARM = 'Gorak'
+# Monsters that are much faster to farm for some items: when they drop an item, its other drops aren't offered.
+PREFERRED_DROPS = [(lambda name: name.endswith(' talisman'), {'abyssal leech', 'abyssal guardian', 'abyssal walker'}, 'in the Abyss')]
+# Facilities whose spots are other wiki pages' locations (facility -> pages).
+FACILITY_PAGES = {'water': ['Well', 'Fountain', 'Sink'], 'teak': ['Teak tree'], 'mahogany': ['Mahogany tree']}
 # Wiki quest pages whose title isn't RuneLite's Quest name (lower-case wiki title -> Quest constant).
 QUEST_ALIASES = {
     "recipe for disaster/full guide": 'RECIPE_FOR_DISASTER',
@@ -497,22 +521,31 @@ def main():
         frontier = set()
         for row in rows:
             prod = json.loads(row.get('production_json') or '{}')
+            skills = [{'skill': s.get('name'), 'level': int(s['level'])}
+                      for s in prod.get('skills') or [] if str(s.get('level', '')).isdigit()]
+            facility = next((f for f in row.get('uses_facility') or [] if f), None)
+            verb = None
+            if not prod.get('output'):
+                # No output: gathering at a node, or a use of the item (burning logs, burying bones).
+                verb = next((GATHER_VERBS[s['skill']] for s in skills if s['skill'] in GATHER_VERBS), None)
+                if not verb or not facility or not row.get('uses_tool'):
+                    continue
             mats = []
             for m in prod.get('materials') or []:
                 mids = ids_by_key.get(key(m.get('name', '')))
                 qty = int(m['quantity']) if str(m.get('quantity', '')).isdigit() else 1
                 mats.append({'name': m.get('name'), 'ids': mids, 'qty': qty})
-            for t in row.get('uses_tool') or []:
+            for t in (row.get('uses_tool') or [])[:1 if verb else None]:  # a node's tools are alternatives
                 if t:
-                    mats.append({'name': t, 'ids': ids_by_key.get(key(t)), 'qty': 1})
+                    group = TOOL_GROUPS.get(key(t))
+                    ids = [i for n in group for i in ids_by_key.get(key(n), [])] if group else ids_by_key.get(key(t))
+                    mats.append({'name': t, 'ids': ids, 'qty': 1, 'tool': True})
             if not mats or any(not m['ids'] for m in mats):
                 continue  # unresolvable recipe: skip rather than guess
-            skills = [{'skill': s.get('name'), 'level': int(s['level'])}
-                      for s in prod.get('skills') or [] if str(s.get('level', '')).isdigit()]
-            facility = next((f for f in row.get('uses_facility') or [] if f), None)
             makes = str((prod.get('output') or {}).get('quantity', '1'))
             recipes_by_page.setdefault(key(row['page_name']), []).append(
-                {'materials': mats, 'facility': facility, 'skills': skills, 'makes': int(makes) if makes.isdigit() else 1})
+                {'materials': mats, 'facility': facility, 'skills': skills, 'makes': int(makes) if makes.isdigit() else 1,
+                 'verb': verb})
             for m in mats:
                 for i in m['ids']:
                     if i not in needed:
@@ -547,14 +580,19 @@ def main():
         if v:
             print('shop %s needs %s' % (k, ', '.join(q['quest'] + ('' if q['state'] == 'FINISHED' else ' (started)') for q in v)))
 
-    drops = {}
+    drops, farm = {}, {}
     for row in bucket_in('dropsline', ['page_name', 'drop_json'], 'item_name', pages):
         d = json.loads(row.get('drop_json') or '{}')
+        if row['page_name'] == RDT_FARM and d.get('Alt Rarity'):
+            # A rare drop table item: per-kill rate ('#Full') with a ring of wealth ('Alt Rarity').
+            if d.get('Dropped from', '').endswith('#Full') and drop_rate(d['Alt Rarity']):
+                farm[key(d.get('Dropped item', ''))] = drop_rate(d['Alt Rarity'])
+            continue
         rate = drop_rate(d.get('Rarity'))
         if rate:
             per_item = drops.setdefault(key(d.get('Dropped item', '')), {})
             per_item[row['page_name']] = max(per_item.get(row['page_name'], 0), rate)
-    monsters = {m for per_item in drops.values() for m in per_item}
+    monsters = {m for per_item in drops.values() for m in per_item} | {RDT_FARM}
     monster_level = {}  # lowest combat level over a monster's versions; 0 = unknown
     for row in bucket_in('infobox_monster', ['page_name', 'combat_level'], 'page_name', monsters):
         lvl = row.get('combat_level')
@@ -570,6 +608,9 @@ def main():
     facility_points = {k: list(v) for k, v in FACILITY_FALLBACK.items()}
     for row in bucket_in('locline', ['page_name', 'coordinates', 'plane'], 'page_name', facilities):
         facility_points.setdefault(key(row['page_name']), []).extend(points(row.get('coordinates'), row.get('plane')))
+    for facility, pages in FACILITY_PAGES.items():
+        for row in bucket_in('locline', ['page_name', 'coordinates', 'plane'], 'page_name', pages):
+            facility_points.setdefault(facility, []).extend(points(row.get('coordinates'), row.get('plane')))
 
     sources = {}
     for i in sorted(needed):
@@ -589,16 +630,28 @@ def main():
         recs = []
         for rec in recipes_by_page.get(page, []):
             fac = rec['facility']
-            recs.append({'materials': [{'name': m['name'], 'ids': m['ids'], 'qty': m['qty']} for m in rec['materials']],
+            recs.append({'materials': [{'name': m['name'], 'ids': m['ids'], 'qty': m['qty'],
+                                        **({'tool': True} if m.get('tool') else {})} for m in rec['materials']],
                          'facility': fac, 'facilityPoints': facility_points.get(key(fac), [])[:MAX_POINTS] if fac else [],
-                         'skills': rec['skills'], **({'makes': rec['makes']} if rec['makes'] > 1 else {})})
+                         'skills': rec['skills'], **({'makes': rec['makes']} if rec['makes'] > 1 else {}),
+                         **({'verb': rec['verb']} if rec['verb'] else {})})
+        recs.sort(key=lambda r: bool(r['facility']) and not r['facilityPoints'])  # unplaceable ones last
         if recs:
             src['recipes'] = recs[:3]
         ds = [{'npc': m, 'rate': round(rate, 6), 'points': monster_points[key(m)][:MAX_POINTS],
                'combat': monster_level.get(key(m), 0)}
               for m, rate in (drops.get(name) or drops.get(page) or {}).items() if monster_points.get(key(m))]
+        rdt = farm.get(name) or farm.get(page)
+        for applies, preferred, tip in PREFERRED_DROPS:
+            if applies(name) and any(key(d['npc']) in preferred for d in ds):
+                ds = [dict(d, tip=tip) for d in ds if key(d['npc']) in preferred]
+                rdt = None
+        ds = sorted((d for d in ds if d['npc'] != RDT_FARM), key=lambda d: -d['rate'])[:MAX_DROPS]
+        if rdt and monster_points.get(key(RDT_FARM)):
+            ds.append({'npc': RDT_FARM, 'rate': round(rdt, 6), 'points': monster_points[key(RDT_FARM)][:MAX_POINTS],
+                       'combat': monster_level.get(key(RDT_FARM), 0), 'tip': 'wear a ring of wealth'})
         if ds:
-            src['drops'] = sorted(ds, key=lambda d: -d['rate'])[:MAX_DROPS]
+            src['drops'] = ds
         if src:
             sources[str(i)] = src
 
@@ -618,6 +671,15 @@ def self_check():
     cook = tasks["Cook's Assistant"]
     assert cook['type'] == 'quest' and cook['quest'] == 'COOKS_ASSISTANT', cook
     assert tasks['Recipe for Disaster/Freeing Evil Dave']['quest'] == 'RECIPE_FOR_DISASTER__EVIL_DAVE'
+    shield = data['sources'][str(2366)]  # Shield left half: rare drop table, farmed at Goraks
+    assert any(d['npc'] == RDT_FARM and d.get('tip') for d in shield.get('drops') or []), shield.get('drops')
+    air = data['sources'][str(1438)]  # Air talisman: the Abyss, not wizards
+    assert {d['npc'] for d in air['drops']} <= {'Abyssal leech', 'Abyssal guardian', 'Abyssal walker'}, air['drops']
+    oak = data['sources'][str(8778)]  # Oak plank: the sawmill, not impling drops
+    assert any(r['facility'] == 'Sawmill' and r['facilityPoints'] for r in oak.get('recipes') or []), oak.get('recipes')
+    oak_logs = data['sources']['1521']['recipes']  # chopped with any axe, never "made" with a tinderbox
+    assert oak_logs[0]['verb'] == 'Chop' and oak_logs[0]['facilityPoints'] and len(oak_logs[0]['materials'][0]['ids']) > 5, oak_logs
+    assert not any(m['name'] == 'Tinderbox' for r in oak_logs for m in r['materials']), oak_logs
     print('quests with no RuneLite Quest (never shown as completed):',
           sorted(n for n, t in tasks.items() if t['type'] == 'quest' and not t.get('quest')))
     assert {'egg', 'bucket of milk', 'pot of flour'} <= {r['name'].lower() for r in cook['items']}, cook
